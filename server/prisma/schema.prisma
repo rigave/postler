@@ -1,0 +1,169 @@
+// Postler — Prisma schema (PostgreSQL / Neon)
+// Run `npx prisma migrate dev --name init` locally or `npx prisma migrate deploy` in production.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum Plan {
+  STARTER
+  PRO
+  AGENCY
+}
+
+enum PlanStatus {
+  ACTIVE
+  TRIALING
+}
+
+enum PostStatus {
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  PARTIAL
+  FAILED
+  CANCELLED
+  DRAFT
+}
+
+enum PaymentStatus {
+  CREATED
+  PAID
+  FAILED
+}
+
+model User {
+  id              String       @id @default(cuid())
+  name            String
+  email           String       @unique
+  passwordHash    String
+  plan            Plan         @default(STARTER)
+  planStatus      PlanStatus   @default(ACTIVE)
+  trialUsed       Boolean      @default(false)
+  planRenewsAt    DateTime?
+  zernioProfileId String?      @unique
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  accounts    SocialAccount[]
+  posts       Post[]
+  activities  Activity[]
+  generations Generation[]
+  payments    Payment[]
+
+  @@map("users")
+}
+
+model SocialAccount {
+  id                 String   @id @default(cuid())
+  userId             String
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  zernioAccountId    String   @unique
+  platform           String
+  username           String   @default("")
+  displayName        String   @default("")
+  avatarUrl          String?
+  status             String   @default("connected")
+  isActive           Boolean  @default(true)
+  needsReconnection  Boolean  @default(false)
+  connectedAt        DateTime @default(now())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([userId])
+  @@index([userId, platform])
+  @@map("social_accounts")
+}
+
+model Post {
+  id           String     @id @default(cuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  zernioPostId String     @unique
+  content      String     @default("")
+  platforms    Json
+  mediaUrls    Json
+  status       PostStatus @default(SCHEDULED)
+  scheduledFor DateTime
+  publishedAt  DateTime?
+  timezone     String?
+  error        String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([userId, status])
+  @@index([userId, scheduledFor])
+  @@map("posts")
+}
+
+model Activity {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  message   String
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("activities")
+}
+
+model Generation {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  prompt      String
+  tone        String
+  caption     String
+  hashtags    Json
+  imageUrl    String?
+  imagePrompt String?
+  provider    String   @default("template")
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("generations")
+}
+
+model Payment {
+  id                String        @id @default(cuid())
+  userId            String
+  user              User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan              Plan
+  amount            Int
+  currency          String        @default("USD")
+  razorpayOrderId   String        @unique
+  razorpayPaymentId String?
+  razorpaySignature String?
+  status            PaymentStatus @default(CREATED)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([userId])
+  @@map("payments")
+}
+
+model WebhookEvent {
+  id        String   @id @default(cuid())
+  eventId   String   @unique
+  type      String
+  provider  String   @default("zernio")
+  createdAt DateTime @default(now())
+
+  @@map("webhook_events")
+}
+
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+
+  @@map("app_settings")
+}
